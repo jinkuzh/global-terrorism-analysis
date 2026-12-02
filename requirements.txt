@@ -1,8 +1,12 @@
 # Data profiling and cleansing
 pandas>=2.0
 
+# Tests
+pytest>=7.0
+
 # Download the dataset from Kaggle (optional if downloading in the browser)
 kaggle>=1.6
 
 # Load data into Neo4j (used in the Design Database / DB Creation Script tasks)
 neo4j>=5.0
+python-dotenv>=1.0
