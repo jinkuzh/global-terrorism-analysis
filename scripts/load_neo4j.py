@@ -43,9 +43,10 @@ CONSTRAINTS = [
     "CREATE CONSTRAINT attack_name IF NOT EXISTS FOR (a:AttackType) REQUIRE a.name IS UNIQUE",
     "CREATE CONSTRAINT target_name IF NOT EXISTS FOR (t:TargetType) REQUIRE t.name IS UNIQUE",
     "CREATE CONSTRAINT weapon_name IF NOT EXISTS FOR (w:WeaponType) REQUIRE w.name IS UNIQUE",
+    "CREATE CONSTRAINT year_value IF NOT EXISTS FOR (y:Year) REQUIRE y.value IS UNIQUE",
+    "CREATE CONSTRAINT date_value IF NOT EXISTS FOR (d:Date) REQUIRE d.value IS UNIQUE",
 ]
 INDEXES = [
-    "CREATE INDEX incident_year IF NOT EXISTS FOR (i:Incident) ON (i.year)",
     "CREATE INDEX incident_success IF NOT EXISTS FOR (i:Incident) ON (i.success)",
     "CREATE POINT INDEX incident_location IF NOT EXISTS FOR (i:Incident) ON (i.location)",
 ]
@@ -58,6 +59,8 @@ EXPECTED_NODES = {
     "AttackType": 9,
     "TargetType": 22,
     "WeaponType": 12,
+    "Year": 47,
+    "Date": 16_070,
 }
 EXPECTED_RELS = {
     "OCCURRED_IN": 181_691,
@@ -65,6 +68,10 @@ EXPECTED_RELS = {
     "TARGETED": 181_691,
     "USED_WEAPON": 181_691,
     "IN_REGION": 205,
+    "OCCURRED_IN_YEAR": 181_691,
+    "OCCURRED_ON": 180_800,
+    "IN_YEAR": 16_070,
+    "ACTIVE_IN": 5_171,
 }
 
 
@@ -157,6 +164,37 @@ def load_lookups(session, df: pd.DataFrame):
         rows=list(groups),
     )
 
+    years = df["iyear"].dropna().unique()
+    session.run(
+        "UNWIND $rows AS row MERGE (y:Year {value: row})",
+        rows=[int(y) for y in years],
+    )
+
+    dated = df.loc[df["event_date"].notna(), ["event_date", "iyear"]].drop_duplicates(subset=["event_date"])
+    session.run(
+        """
+        UNWIND $rows AS row
+        MERGE (d:Date {value: row.date})
+        WITH d, row
+        MATCH (y:Year {value: row.year})
+        MERGE (d)-[:IN_YEAR]->(y)
+        """,
+        rows=[{"date": r.event_date, "year": int(r.iyear)} for r in dated.itertuples(index=False)],
+    )
+
+
+def load_group_countries(session, df: pd.DataFrame):
+    pairs = df.loc[df["gname"] != "Unknown", ["gname", "country_txt"]].drop_duplicates()
+    session.run(
+        """
+        UNWIND $rows AS row
+        MATCH (g:Group {name: row.gname})
+        MATCH (c:Country {name: row.country})
+        MERGE (g)-[:ACTIVE_IN]->(c)
+        """,
+        rows=[{"gname": r.gname, "country": r.country_txt} for r in pairs.itertuples(index=False)],
+    )
+
 
 def incident_row(r) -> dict:
     location = None
@@ -165,8 +203,6 @@ def incident_row(r) -> dict:
     return {
         "eventid": int(r.eventid),
         "year": int(r.iyear),
-        "month": int(r.imonth) if pd.notna(r.imonth) else None,
-        "day": int(r.iday) if pd.notna(r.iday) else None,
         "date": r.event_date if pd.notna(r.event_date) else None,
         "extended": bool(r.extended),
         "success": bool(r.success),
@@ -190,11 +226,18 @@ def load_incidents(session, df: pd.DataFrame):
     query = """
     UNWIND $rows AS row
     MERGE (i:Incident {eventid: row.eventid})
-    SET i.year = row.year, i.month = row.month, i.day = row.day, i.date = row.date,
-        i.extended = row.extended, i.success = row.success, i.suicide = row.suicide,
+    SET i.extended = row.extended, i.success = row.success, i.suicide = row.suicide,
         i.nkill = row.nkill, i.nwound = row.nwound, i.nkillter = row.nkillter,
         i.property = row.property, i.claimed = row.claimed, i.doubtterr = row.doubtterr,
         i.location = row.location
+    WITH i, row
+    MATCH (y:Year {value: row.year})
+    MERGE (i)-[:OCCURRED_IN_YEAR]->(y)
+    WITH i, row
+    FOREACH (_ IN CASE WHEN row.date IS NOT NULL THEN [1] ELSE [] END |
+        MERGE (d:Date {value: row.date})
+        MERGE (i)-[:OCCURRED_ON]->(d)
+    )
     WITH i, row
     MATCH (c:City {key: row.city_key})
     MERGE (i)-[:OCCURRED_IN]->(c)
@@ -261,6 +304,7 @@ def main() -> None:
                 load_lookups(session, df)
                 load_incidents(session, df)
                 load_carried_out(session, df)
+                load_group_countries(session, df)
                 print(f"Loaded {len(df):,} incidents into Neo4j.")
             if args.verify or args.verify_only:
                 ok = verify(session)

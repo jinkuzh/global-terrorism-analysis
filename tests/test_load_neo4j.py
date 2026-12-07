@@ -18,6 +18,7 @@ from scripts import load_neo4j as neo
 CONSTRAINT_NAMES = [
     "incident_id", "group_name", "city_key", "country_name",
     "region_name", "attack_name", "target_name", "weapon_name",
+    "year_value", "date_value",
 ]
 
 
@@ -94,7 +95,7 @@ def test_attribution_rate_matches_clean_data(session, clean_df):
     assert actual == pytest.approx(expected, abs=1e-6)
 
 
-@pytest.mark.parametrize("rel", ["OCCURRED_IN", "USED_METHOD", "TARGETED", "USED_WEAPON"])
+@pytest.mark.parametrize("rel", ["OCCURRED_IN", "USED_METHOD", "TARGETED", "USED_WEAPON", "OCCURRED_IN_YEAR"])
 def test_every_incident_has_exactly_one(session, rel):
     bad = session.run(
         f"MATCH (i:Incident) OPTIONAL MATCH (i)-[r:{rel}]->() "
@@ -103,10 +104,31 @@ def test_every_incident_has_exactly_one(session, rel):
     assert bad == 0
 
 
-def test_date_null_iff_month_or_day_unknown(session, clean_df):
+def test_every_date_has_exactly_one_year(session):
+    bad = session.run(
+        "MATCH (d:Date) OPTIONAL MATCH (d)-[r:IN_YEAR]->() "
+        "WITH d, count(r) AS c WHERE c <> 1 RETURN count(d) AS n"
+    ).single()["n"]
+    assert bad == 0
+
+
+def test_year_count_matches_distinct_years(session, clean_df):
+    expected = int(clean_df["iyear"].nunique())
+    actual = session.run("MATCH (y:Year) RETURN count(y) AS n").single()["n"]
+    assert actual == expected
+
+
+def test_occurred_on_count_matches_known_dates(session, clean_df):
     has_date = clean_df["imonth"].notna() & clean_df["iday"].notna()
     expected = int(has_date.sum())
-    actual = session.run("MATCH (i:Incident) WHERE i.date IS NOT NULL RETURN count(i) AS n").single()["n"]
+    actual = session.run("MATCH ()-[r:OCCURRED_ON]->() RETURN count(r) AS n").single()["n"]
+    assert actual == expected
+
+
+def test_active_in_count_matches_named_group_country_pairs(session, clean_df):
+    pairs = clean_df.loc[clean_df["gname"] != "Unknown", ["gname", "country_txt"]].drop_duplicates()
+    expected = len(pairs)
+    actual = session.run("MATCH ()-[r:ACTIVE_IN]->() RETURN count(r) AS n").single()["n"]
     assert actual == expected
 
 
@@ -130,7 +152,8 @@ def test_top_group_matches_profiling_report(session):
 def test_year_2014_matches_profiling_report(session):
     """Regression check against docs/profiling_report.md section 8."""
     row = session.run(
-        "MATCH (i:Incident {year: 2014}) RETURN count(i) AS incidents, sum(i.nkill) AS fatalities"
+        "MATCH (y:Year {value: 2014})<-[:OCCURRED_IN_YEAR]-(i:Incident) "
+        "RETURN count(i) AS incidents, sum(i.nkill) AS fatalities"
     ).single()
     assert row["incidents"] == 16_903
     assert row["fatalities"] == 44_490
