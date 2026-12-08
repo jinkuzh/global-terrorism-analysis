@@ -895,7 +895,7 @@ def render_governance(filters):
 
         v3.metric(
             "Dashboard Integration / UAT",
-            "30 / 30"
+            "21 / 21"
         )
 
         v4.metric(
@@ -928,8 +928,8 @@ def render_governance(filters):
             {
                 "category":
                     "Dashboard integration / UAT",
-                "passed": 30,
-                "total": 30,
+                "passed": 21,
+                "total": 21,
                 "status": "PASS",
             },
         ])
@@ -952,7 +952,7 @@ def render_governance(filters):
             "separate from the 56 pytest tests. "
             "Dashboard integration / UAT (connectivity, filters, "
             "totals, usability) recorded December 7, 2026: "
-            "30 / 30 checks passed."
+            "21 / 21 checks passed."
         )
 
         st.info(

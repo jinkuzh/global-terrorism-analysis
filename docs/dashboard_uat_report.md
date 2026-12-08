@@ -32,6 +32,6 @@ the live Neo4j database at `neo4j://127.0.0.1:7687`.
 
 ## Summary
 
-- 30 / 30 test cases pass.
+- 21 / 21 test cases pass.
 - No schema-compatibility issues: the dashboard was already fully migrated to the Year/Date/ACTIVE_IN schema before this UAT pass.
 - One gap found and fixed: missing chart/table `alt` text (U-07), added across `app.py`, `temporal.py`, `geographic.py`, `attribution.py`, `casualties.py`, and `governance.py`.
