@@ -145,6 +145,10 @@ def render_attribution(filters):
                 figure,
                 width="stretch",
                 key="attribution_distribution",
+                alt=(
+                    f"Attribution coverage, {attribution_rate:.0f}% "
+                    "identified"
+                ),
             )
 
         with right:
@@ -176,6 +180,7 @@ def render_attribution(filters):
             }),
             hide_index=True,
             width="stretch",
+            alt="Identified versus unknown attribution, record counts and share",
         )
 
         st.download_button(
@@ -249,10 +254,23 @@ def render_attribution(filters):
             ticksuffix="%",
         )
 
+        peak_rate_row = (
+            yearly.dropna(subset=["attribution_rate"])
+            .loc[yearly["attribution_rate"].idxmax()]
+            if yearly["attribution_rate"].notna().any() else None
+        )
+
         st.plotly_chart(
             trend_figure,
             width="stretch",
             key="attribution_yearly_rate",
+            alt=(
+                "Historical attribution rate, highest in "
+                f"{int(peak_rate_row['year'])} "
+                f"({peak_rate_row['attribution_rate']:.0f}%)"
+                if peak_rate_row is not None
+                else "Historical attribution rate"
+            ),
         )
 
         yearly_long = yearly.melt(
@@ -294,6 +312,7 @@ def render_attribution(filters):
             apply_chart_theme(figure),
             width="stretch",
             key="attribution_yearly_counts",
+            alt="Annual attribution coverage, identified versus unknown",
         )
 
         st.caption(
@@ -409,10 +428,20 @@ def render_attribution(filters):
                 ticksuffix="%",
             )
 
+        top_identified_region = regional.sort_values(
+            "identified_pct", ascending=False
+        ).iloc[0]["region"] if not regional.empty else None
+
         st.plotly_chart(
             figure,
             width="stretch",
             key="attribution_region_chart",
+            alt=(
+                f"Regional attribution coverage by {metric.lower()}, "
+                f"highest identified share in {top_identified_region}"
+                if top_identified_region is not None
+                else f"Regional attribution coverage by {metric.lower()}"
+            ),
         )
 
         section_header("Regional Attribution Summary")
@@ -438,6 +467,7 @@ def render_attribution(filters):
             }),
             hide_index=True,
             width="stretch",
+            alt="Regional attribution summary, identified and unknown shares",
         )
 
         st.download_button(

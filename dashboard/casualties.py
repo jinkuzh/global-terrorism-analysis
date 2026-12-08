@@ -196,6 +196,7 @@ def render_casualties(filters):
             trend_figure,
             width="stretch",
             key="casualty_historical_trends",
+            alt="Reported fatalities and injuries over time",
         )
 
         st.caption(
@@ -266,6 +267,7 @@ def render_casualties(filters):
                 ),
                 width="stretch",
                 key="casualty_annual_scatter",
+                alt="Annual reported fatalities versus injuries, one point per year",
             )
 
             st.caption(
@@ -293,6 +295,7 @@ def render_casualties(filters):
             }),
             hide_index=True,
             width="stretch",
+            alt="Annual reported fatalities and injuries with reporting coverage",
         )
 
         st.download_button(
@@ -368,6 +371,7 @@ def render_casualties(filters):
                 figure,
                 width="stretch",
                 key="casualty_regional_comparison",
+                alt="Reported fatalities and injuries by region",
             )
 
         else:
@@ -414,6 +418,7 @@ def render_casualties(filters):
             }),
             hide_index=True,
             width="stretch",
+            alt="Regional human impact summary with reporting coverage",
         )
 
         st.download_button(
@@ -476,6 +481,11 @@ def render_casualties(filters):
             quality_figure,
             width="stretch",
             key="casualty_quality_chart",
+            alt=(
+                "Casualty information completeness, fatality "
+                f"{fatality_coverage:.0f}% vs. injury "
+                f"{injury_coverage:.0f}%"
+            ),
         )
 
         coverage_table = pd.DataFrame([
@@ -509,6 +519,7 @@ def render_casualties(filters):
             }),
             hide_index=True,
             width="stretch",
+            alt="Casualty reporting coverage, known versus missing values",
         )
 
         st.download_button(
