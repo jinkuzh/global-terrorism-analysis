@@ -14,16 +14,16 @@ GTD Analytics is a Streamlit and Plotly dashboard backed by Neo4j. The project r
 | Group Attribution | Attribution coverage, historical trends and alphabetical group reference with recorded counts and shares |
 | Casualty Analysis | Aggregate reported human impact and reporting coverage |
 | Data Governance | Completeness, graph inventory, lineage and validation information |
-| Incident Search | Historical reference search, optional selections, paginated results and current-page CSV export |
+| Incident Search | Historical reference search, optional filters, broad classification summaries, paginated results and current-page CSV export |
 
-The six analytical pages use the global year, region and country filters. Incident Search has independent filters. The original analytical pages support PDF summaries and PNG chart exports; CSV options vary by page. The original PDF reports do not include every newly added section.
+The six analytical pages use the global year, region and country filters (except the live graph inventory). Incident Search has independent filters. The original analytical pages support PDF summaries and PNG chart exports; CSV options vary by page. The original PDF reports do not include every newly added section.
 
 ## Project structure
 
 ```
 data/raw/      Raw Kaggle CSV (not committed to Git)
 data/clean/    Cleansed data (not committed to Git)
-docs/          Business terms, profiling report, findings
+docs/          Business terms, profiling/cleansing reports, database design, dashboard user guide, UAT report
 notebooks/     Exploratory notebooks
 scripts/       Profiling, cleansing, and Neo4j load scripts
 dashboard/     Streamlit application and analytical modules
@@ -116,7 +116,7 @@ Output: `docs/profiling_report.md`. Profiling is optional when reproducing the d
 python scripts/clean_gtd.py
 ```
 
-Outputs: `data/clean/gtd_cleaned.csv` and `docs/cleansing_report.md`.
+Outputs: `data/clean/gtd_cleaned.csv` and `docs/cleansing_report.md`. The script stops with an error instead of writing output if a validation check fails.
 
 **Load the graph and verify counts**
 
@@ -125,6 +125,8 @@ Use a fresh project database for the initial load. If an existing database alrea
 ```bash
 python scripts/load_neo4j.py --verify
 ```
+
+The loader creates the constraints and indexes described in the database design, including the Year and Date dimensions and the `ACTIVE_IN` aggregate relationship.
 
 Verification without loading:
 
@@ -138,7 +140,7 @@ python scripts/load_neo4j.py --verify-only
 python -m pytest tests/ -v -rs
 ```
 
-The integration tests require the configured Neo4j database to be running and loaded with the matching cleansed dataset. Review the actual results; these tests do not replace dashboard user acceptance testing.
+The documented automated suite contains 56 tests (20 cleansing and 36 Neo4j integration). The integration tests require the configured Neo4j database to be running and loaded with the matching cleansed dataset. Review the actual results; these tests do not replace dashboard user acceptance testing.
 
 **Launch the dashboard**
 
@@ -146,14 +148,19 @@ The integration tests require the configured Neo4j database to be running and lo
 python -m streamlit run dashboard/app.py --server.address 127.0.0.1
 ```
 
-Open the local URL displayed by Streamlit (normally http://127.0.0.1:8501). Keep Neo4j running while using the dashboard.
+Open the local URL displayed by Streamlit (normally http://127.0.0.1:8501). Executive Overview opens by default. Keep Neo4j running while using the dashboard.
+
+Use the sidebar to navigate between the seven pages. The six analytical pages use global filters; Incident Search uses independent optional filters and paginated results. The original analytical pages provide PDF summaries and PNG charts; Incident Search provides a current-page CSV export.
 
 ## Documentation
 
 - [Dashboard installation and user guide](docs/dashboard_user_guide.md)
 - [Graph database design](docs/database_design.md)
+- [Dashboard integration and UAT report](docs/dashboard_uat_report.md) — records testing of the earlier six-page dashboard. The integrated seven-page version requires final regression testing.
 - [Data profiling report](docs/profiling_report.md)
 - [Cleansing and validation report](docs/cleansing_report.md)
+
+The existing UAT report is retained as historical evidence; it does not certify the newly integrated features.
 
 ## Known limitations
 

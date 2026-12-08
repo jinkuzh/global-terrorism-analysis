@@ -336,6 +336,7 @@ def render_temporal(filters):
             annual_figure,
             width="stretch",
             key="temporal_annual_line",
+            alt=f"Recorded incidents by year, {start}-{end}",
         )
 
         annual_bar = bar_chart(
@@ -351,6 +352,7 @@ def render_temporal(filters):
             annual_bar,
             width="stretch",
             key="temporal_annual_bar",
+            alt=f"Annual incident count comparison, {start}-{end}",
         )
 
         # Year-over-year percentage comparison.
@@ -367,10 +369,25 @@ def render_temporal(filters):
             y_label="Change (%)",
         )
 
+        yoy_alt = "Year-over-year change in recorded incidents"
+
+        if not yoy.empty:
+
+            largest = yoy.loc[
+                yoy["year_over_year_pct"].abs().idxmax()
+            ]
+
+            yoy_alt = (
+                "Year-over-year change in recorded incidents, "
+                f"largest swing in {int(largest['year'])} "
+                f"({largest['year_over_year_pct']:+.0f}%)"
+            )
+
         st.plotly_chart(
             yoy_figure,
             width="stretch",
             key="temporal_yoy",
+            alt=yoy_alt,
         )
 
         st.caption(
@@ -484,10 +501,18 @@ def render_temporal(filters):
                     y_label="Incident Count",
                 )
 
+                peak_month = months.loc[
+                    months["incidents"].idxmax(), "month_name"
+                ]
+
                 st.plotly_chart(
                     monthly_figure,
                     width="stretch",
                     key="temporal_month_line",
+                    alt=(
+                        f"Monthly recorded incidents for {chosen}, "
+                        f"highest in {peak_month}"
+                    ),
                 )
 
             else:
@@ -581,6 +606,10 @@ def render_temporal(filters):
                     regional_figure,
                     width="stretch",
                     key="temporal_regional_line",
+                    alt=(
+                        "Regional historical incident trends for "
+                        f"{', '.join(selected)}"
+                    ),
                 )
 
                 st.download_button(

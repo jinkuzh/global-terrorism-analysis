@@ -5,7 +5,7 @@
 **Course:** DAMG 7250 — Big Data Governance and Architecture  
 **University:** Northeastern University  
 **Project:** Global Terrorism Analysis  
-**Version:** 1.0  
+**Version:** 1.1
 **Date:** December 2026
 
 ---
@@ -25,8 +25,8 @@ analysis, attribution coverage analysis, reported human
 impact analysis, and data quality assessment.
 
 Users can explore historical information through
-interactive filters and generate downloadable analytical
-reports without writing Cypher queries.
+interactive filters, browse historical reference records, and
+generate downloadable analytical reports without writing Cypher queries.
 
 ---
 
@@ -120,6 +120,7 @@ global-terrorism-analysis/
 |   |-- cleansing_report.md
 |   |-- database_design.md
 |   |-- dashboard_user_guide.md
+|   |-- dashboard_uat_report.md
 |
 |-- scripts/
 |   |-- profile_gtd.py
@@ -138,6 +139,7 @@ global-terrorism-analysis/
 |   |-- attribution.py
 |   |-- casualties.py
 |   |-- governance.py
+|   |-- incident_search.py
 |   |-- exports.py
 |
 |-- tests/
@@ -307,7 +309,7 @@ GTD Analysis
 
 Configure the Neo4j password and start the instance.
 
-Create a new database named:
+Create a new database. Suggested name:
 
 ```text
 gtd
@@ -348,7 +350,9 @@ Replace YOUR_LOCAL_PASSWORD with the password
 configured in Neo4j Desktop.
 
 If the local Neo4j instance uses a different
-port or username, update the corresponding values.
+port, username, or database name, update the corresponding values.
+For example, an existing database named `neo4j` can be used by setting
+`NEO4J_DATABASE=neo4j`. The database name must match the loaded graph.
 
 IMPORTANT:
 
@@ -367,7 +371,8 @@ python scripts/load_neo4j.py --verify
 ```
 
 This command loads the cleansed data into Neo4j
-and executes the built-in verification checks.
+and executes the built-in verification checks. If the current GTD graph
+is already loaded, skip this loading step and use `--verify-only` below.
 
 ### Step 5 — Verify Database Structure
 
@@ -401,22 +406,36 @@ Run the automated test suite:
 python -m pytest tests/ -v -rs
 ```
 
-The previously recorded development baseline is:
+The final merged version was tested on Windows using two executions:
 
 | Test Category | Passed |
 |---|---:|
-| Data cleansing tests | 20 |
-| Neo4j integration tests | 36 |
-| Total tests | 56 |
-| Failed tests | 0 |
-| Skipped tests | 0 |
+| Data cleansing tests | 20/20 |
+| Neo4j integration tests | 36/36 |
+| Total tests | 56/56 |
 
-Recorded execution time:
+The initial combined execution passed all 36 Neo4j tests but encountered
+20 cleansing setup errors caused by a pandas `MemoryError`. The cleansing
+module was then rerun separately and all 20 tests passed in 3.87 seconds.
+The 56/56 result therefore represents the combined successful results of
+both executions, not a single uninterrupted test run.
 
-6.92 seconds
+If memory is limited, stop Streamlit and close unnecessary applications.
+The cleansing tests can be run separately with Neo4j stopped:
 
-Actual results and execution time may vary
-depending on the environment.
+```bash
+python -m pytest tests/test_clean_gtd.py -v -rs
+```
+
+Restart Neo4j and run the integration tests against the loaded graph:
+
+```bash
+python -m pytest tests/test_load_neo4j.py -v -rs
+```
+
+Actual results and execution time may vary. Backend tests do not replace
+manual dashboard acceptance testing. The original UAT report describes the
+previous six-page dashboard and is retained as historical evidence.
 
 ---
 
@@ -425,7 +444,7 @@ depending on the environment.
 Ensure that:
 
 1. Neo4j Desktop is running.
-2. The gtd database is available.
+2. The database named in NEO4J_DATABASE is available.
 3. The Python virtual environment is active.
 4. The .env file contains valid credentials.
 
@@ -453,7 +472,7 @@ when the application starts.
 
 ### 8.1 Dashboard Navigation
 
-The sidebar provides six analytical sections:
+The sidebar provides seven dashboard sections:
 
 1. Executive Overview
 2. Temporal Trends
@@ -461,6 +480,7 @@ The sidebar provides six analytical sections:
 4. Group Attribution
 5. Casualty Analysis
 6. Data Governance
+7. Incident Search
 
 Select any section to access its analytical
 visualizations and supporting information.
@@ -484,8 +504,8 @@ The beginning year must not exceed the ending year.
 Country options are dependent on the selected
 geographical region.
 
-Selected filters are applied to analytical
-results across dashboard pages.
+Selected filters are applied to the six analytical pages.
+Incident Search uses independent optional search filters instead.
 
 The graph inventory in Data Governance represents
 the entire database and is not restricted by
@@ -505,6 +525,9 @@ Key functionality:
 - Historical incident trends
 - Regional distribution
 - Information completeness
+- Primary weapon category distribution (historical aggregate)
+- Dynamic annual findings and reporting limitations
+- Event ID reference lookup
 
 Use this page to understand the overall
 analytical scope before exploring individual
@@ -529,6 +552,13 @@ complete calendar dates.
 
 The missing source year of 1993 is preserved
 as unavailable information.
+
+The Annual Trends tab includes Dynamic Key Findings for the largest
+absolute year-over-year increase and decrease. When no single country
+is selected, users can enable Show country contributions and choose an
+annual change to examine. Country changes are reconciled with the
+net annual change, and the full comparison is downloadable as CSV.
+These comparisons describe recorded changes, not their causes.
 
 ### 8.5 Geographic Analysis
 
@@ -569,6 +599,13 @@ Key measurements:
 - Attribution coverage rate
 - Historical attribution coverage
 - Regional attribution completeness
+- Alphabetical, searchable Known Group Directory
+- Distinct attribution labels and their record counts
+- Shares of identified records and all records
+- Attribution diversity and reporting coverage
+
+The group directory supports CSV export. Group labels do not represent
+a count of individual attackers.
 
 Recorded attribution represents information
 available in the source dataset and does not
@@ -623,6 +660,26 @@ Recorded backend test results are historical
 validation evidence and are not automatically
 rerun when the dashboard is opened.
 
+### 8.9 Incident Search
+
+This page provides a historical reference browser with independent,
+optional search controls. Users may leave any field empty to include
+all available values. Multiple values within one field are combined
+using OR; conditions across different fields are combined using AND.
+
+Select the desired search scope and press Search Records to apply it.
+Country options depend on the selected region; selecting a country
+also enables the city selector. Reset Filters restores the default scope.
+The matching-record count, displayed table, and classification summaries
+reflect the submitted search. Use Previous, Next, or the page number
+control to navigate results (25 records per page). Download Current Page
+(CSV) exports the displayed page only.
+
+The reference table presents historical metadata and broad primary
+classifications. Original narratives and exact attack details are not
+included. Aggregate summaries omit categories with fewer than 20 records;
+this threshold does not affect the reference-table count.
+
 ---
 
 ## 9. Report and Chart Exports
@@ -630,7 +687,8 @@ rerun when the dashboard is opened.
 ### 9.1 PDF Reports
 
 Navigate to the Export Analysis section at
-the bottom of an analytical page.
+the bottom of one of the six analytical pages. Incident Search provides
+CSV export rather than PDF or PNG report generation.
 
 1. Configure the desired global filters.
 2. Select Generate PDF Report & Chart.
@@ -650,7 +708,8 @@ The generated report contains:
 
 Reports reflect the current page and global
 filters rather than reproducing every
-individual dashboard chart.
+individual dashboard chart. The existing report templates do not include
+all newly added analytical sections.
 
 ### 9.2 High-Resolution Chart Export
 
@@ -674,9 +733,8 @@ chart toolbar.
 CSV export functionality is provided for
 additional numerical analysis.
 
-Available CSV files contain aggregated
-analytical data rather than formatted
-visualizations.
+Most CSV files contain aggregated analytical data rather than formatted
+visualizations. Incident Search provides a current-page reference CSV.
 
 ---
 
@@ -827,6 +885,12 @@ scope contains matching records.
 
 ---
 
+### Issue 9 — MemoryError During Automated Testing
+
+Close unnecessary applications and execute the cleansing and Neo4j
+integration tests separately as described in Section 6. Do not interpret
+a setup error as a failed data validation assertion.
+
 ## 13. Closing the Application
 
 To stop the Streamlit dashboard, press:
@@ -900,6 +964,7 @@ Additional technical information is available in:
 - docs/profiling_report.md
 - docs/cleansing_report.md
 - docs/database_design.md
+- docs/dashboard_uat_report.md
 
 The Global Terrorism Database is the
 primary source of historical information
