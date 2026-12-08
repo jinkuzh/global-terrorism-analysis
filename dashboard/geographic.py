@@ -125,10 +125,20 @@ def render_geographic(filters):
                 title="Historical Incident Distribution",
             )
 
+            top_country = countries.sort_values(
+                "incidents", ascending=False
+            ).iloc[0]["country"] if not countries.empty else None
+
             st.plotly_chart(
                 map_figure,
                 width="stretch",
                 key="geo_world_map",
+                alt=(
+                    f"World map of recorded incidents by country, "
+                    f"highest in {top_country}"
+                    if top_country is not None
+                    else "World map of recorded incidents by country"
+                ),
             )
 
         else:
@@ -159,6 +169,7 @@ def render_geographic(filters):
             }),
             hide_index=True,
             width="stretch",
+            alt="Recorded incidents per country or territory, with region",
         )
 
         st.download_button(
@@ -218,6 +229,12 @@ def render_geographic(filters):
             country_figure,
             width="stretch",
             key="geo_country_bar",
+            alt=(
+                f"Top {len(country_display)} countries by recorded "
+                f"incidents, highest in {country_display.iloc[-1]['country']}"
+                if not country_display.empty
+                else "Top countries by recorded incidents"
+            ),
         )
 
         country_table = countries.copy()
@@ -243,6 +260,7 @@ def render_geographic(filters):
             }),
             hide_index=True,
             width="stretch",
+            alt="Country comparison table, ranked by recorded incidents",
         )
 
         st.download_button(
@@ -298,6 +316,12 @@ def render_geographic(filters):
             region_figure,
             width="stretch",
             key="geo_region_bar",
+            alt=(
+                f"{selected_metric} by region, highest in "
+                f"{regional_display.iloc[-1]['region']}"
+                if not regional_display.empty
+                else f"{selected_metric} by region"
+            ),
         )
 
         if selected_metric != "Recorded Incidents":
@@ -335,6 +359,7 @@ def render_geographic(filters):
             }),
             hide_index=True,
             width="stretch",
+            alt="Regional incident and casualty summary with reporting coverage",
         )
 
         st.download_button(
@@ -374,6 +399,10 @@ def render_geographic(filters):
         for label, column in fields.items()
     ])
 
+    lowest_geo_field = coverage.loc[
+        coverage["completeness"].idxmin(), "field"
+    ]
+
     st.plotly_chart(
         completeness_chart(
             coverage,
@@ -381,6 +410,7 @@ def render_geographic(filters):
         ),
         width="stretch",
         key="geo_completeness",
+        alt=f"Geographic reporting completeness, lowest in {lowest_geo_field}",
     )
 
     st.caption(

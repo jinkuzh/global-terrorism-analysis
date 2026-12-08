@@ -51,7 +51,7 @@ BASELINE = {
 # REUSABLE TABLE AND EXPORT FUNCTION
 # ==========================================
 
-def display_table(data, columns=None, height=None):
+def display_table(data, columns=None, height=None, alt=None):
     """Display a consistently formatted data table."""
 
     display = data.rename(columns=columns or {})
@@ -63,6 +63,9 @@ def display_table(data, columns=None, height=None):
 
     if height is not None:
         options["height"] = height
+
+    if alt is not None:
+        options["alt"] = alt
 
     st.dataframe(display, **options)
 
@@ -396,16 +399,20 @@ def render_governance(filters):
                 title="Data Availability by Field",
             )
 
-            st.plotly_chart(
-                figure,
-                width="stretch",
-                key="governance_completeness",
-            )
-
             # Dynamic data quality finding.
             lowest = coverage.loc[
                 coverage["completeness"].idxmin()
             ]
+
+            st.plotly_chart(
+                figure,
+                width="stretch",
+                key="governance_completeness",
+                alt=(
+                    f"Data availability by field, lowest in "
+                    f"{lowest['field']} ({lowest['completeness']:.0f}%)"
+                ),
+            )
 
             st.info(
                 f"Lowest information coverage: "
@@ -432,6 +439,7 @@ def render_governance(filters):
                     "missing_records": "Missing / Non-unique",
                     "completeness": "Completeness (%)",
                 },
+                alt="Data completeness by element, with missing record counts",
             )
 
             st.caption(
@@ -513,6 +521,10 @@ def render_governance(filters):
                 "actual": "Live Database",
                 "status": "Status",
             },
+            alt=(
+                "Graph inventory versus verified baseline, "
+                f"status {'all matching' if comparison['status'].eq('MATCH').all() else 'needs review'}"
+            ),
         )
 
         st.caption(
@@ -533,6 +545,7 @@ def render_governance(filters):
                     "total": "Node Count",
                 },
                 height=430,
+                alt="Live node counts by label, Incident is the largest",
             )
 
             export_csv(
@@ -553,6 +566,7 @@ def render_governance(filters):
                     "total": "Relationship Count",
                 },
                 height=430,
+                alt="Live relationship counts by type",
             )
 
             export_csv(
@@ -679,6 +693,7 @@ def render_governance(filters):
                 "implementation": "Implementation",
                 "output": "Output",
             },
+            alt="Data lineage from source CSV to the dashboard",
         )
 
         # ==========================================
@@ -745,6 +760,7 @@ def render_governance(filters):
                 "purpose": "Transformation Purpose",
                 "destination": "Graph Destination",
             },
+            alt="Derived fields and their graph destinations",
         )
 
         # ==========================================
@@ -838,6 +854,7 @@ def render_governance(filters):
                 "data_type": "Data Type",
                 "business_definition": "Business Definition",
             },
+            alt="Dashboard metadata reference, source field to graph destination",
         )
 
         st.caption(
@@ -864,7 +881,7 @@ def render_governance(filters):
             "cleansing and revised database test processes."
         )
 
-        v1, v2, v3 = st.columns(3)
+        v1, v2, v3, v4 = st.columns(4)
 
         v1.metric(
             "Embedded Cleansing Checks",
@@ -877,6 +894,11 @@ def render_governance(filters):
         )
 
         v3.metric(
+            "Dashboard Integration / UAT",
+            "30 / 30"
+        )
+
+        v4.metric(
             "Failed / Skipped Tests",
             "0 / 0"
         )
@@ -903,6 +925,13 @@ def render_governance(filters):
                 "total": 36,
                 "status": "PASS",
             },
+            {
+                "category":
+                    "Dashboard integration / UAT",
+                "passed": 30,
+                "total": 30,
+                "status": "PASS",
+            },
         ])
 
         display_table(
@@ -913,13 +942,17 @@ def render_governance(filters):
                 "total": "Total",
                 "status": "Recorded Status",
             },
+            alt="Recorded validation results, all categories passing",
         )
 
         st.caption(
             "Recorded backend validation: December 6, 2026. "
             "56 pytest tests passed in 6.92 seconds. "
             "The 20 embedded cleansing assertions are "
-            "separate from the 56 pytest tests."
+            "separate from the 56 pytest tests. "
+            "Dashboard integration / UAT (connectivity, filters, "
+            "totals, usability) recorded December 7, 2026: "
+            "30 / 30 checks passed."
         )
 
         st.info(
@@ -937,6 +970,8 @@ def render_governance(filters):
                 "cleansing_report.md",
             "Database Design Document":
                 "database_design.md",
+            "Dashboard Integration / UAT Report":
+                "dashboard_uat_report.md",
         }
 
         for label, filename in reports.items():
@@ -1030,6 +1065,7 @@ def render_governance(filters):
                 "handling": "Project Handling",
             },
             height=380,
+            alt="Known data quality limitations and how the project handles them",
         )
 
         export_csv(

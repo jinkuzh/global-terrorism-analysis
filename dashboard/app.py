@@ -251,9 +251,19 @@ def render_overview(filters):
         y_label="Incident Count",
     )
 
+    peak_year = int(
+        yearly.loc[yearly["incidents"].idxmax(), "year"]
+    ) if yearly["incidents"].notna().any() else None
+
     st.plotly_chart(
         trend_figure,
         width="stretch",
+        alt=(
+            f"Annual recorded incidents, {filters['start_year']}"
+            f"-{filters['end_year']}, highest in {peak_year}"
+            if peak_year is not None
+            else "Annual recorded incidents; no records in the selected scope"
+        ),
     )
 
     if filters["start_year"] <= 1993 <= filters["end_year"]:
@@ -293,9 +303,19 @@ def render_overview(filters):
             horizontal=True,
         )
 
+        top_region = (
+            regional.iloc[-1]["region"]
+            if not regional.empty else None
+        )
+
         st.plotly_chart(
             region_figure,
             width="stretch",
+            alt=(
+                f"Recorded incidents by region, highest in {top_region}"
+                if top_region is not None
+                else "Recorded incidents by region; no records in the selected scope"
+            ),
         )
 
     # ==========================================
@@ -334,9 +354,14 @@ def render_overview(filters):
             title="Information Completeness",
         )
 
+        lowest_field = completeness.loc[
+            completeness["completeness"].idxmin(), "field"
+        ]
+
         st.plotly_chart(
             quality_figure,
             width="stretch",
+            alt=f"Information completeness by field, lowest coverage in {lowest_field}",
         )
 
     # ==========================================
