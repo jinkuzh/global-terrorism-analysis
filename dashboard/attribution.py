@@ -12,6 +12,7 @@ import streamlit as st
 import plotly.express as px
 
 from .queries import (
+    filtered_query,
     get_attribution_summary,
     get_attribution_by_year,
     get_attribution_by_region,
@@ -28,6 +29,157 @@ from .visualizations import (
     line_chart,
     donut_chart,
 )
+
+
+def get_named_group_directory(filters):
+    """Return counts by primary source attribution label in the selected scope."""
+    data = filtered_query(
+        """
+        MATCH (g:Group)-[:CARRIED_OUT]->(i)
+        RETURN g.name AS group_name,
+               count(DISTINCT i) AS attributed_records
+        ORDER BY group_name
+        """,
+        **filters,
+    )
+    return data.sort_values(
+        "group_name", key=lambda values: values.str.casefold()
+    ).reset_index(drop=True)
+
+
+def calculate_group_shares(data, total, identified):
+    """Use the entire applied analytical scope as the denominator."""
+    result = data.copy()
+    result["share_named_pct"] = (
+        result["attributed_records"] / identified * 100
+        if identified else float("nan")
+    )
+    result["share_all_pct"] = (
+        result["attributed_records"] / total * 100
+        if total else float("nan")
+    )
+    return result
+
+
+def render_named_group_reference(filters, total, identified):
+    """Display an alphabetical directory and aggregate attribution insights."""
+    section_header(
+        "Known Group Directory",
+        "Browse recorded primary attribution labels and their shares "
+        "within the selected analytical scope."
+    )
+
+    if not identified:
+        st.metric("Distinct Recorded Attribution Labels", "0")
+        st.info("No named attribution records match the selected filters.")
+        return
+
+    directory = get_named_group_directory(filters)
+    if directory.empty:
+        st.warning("No named labels were returned for the identified records.")
+        return
+
+    directory = calculate_group_shares(directory, total, identified)
+    label_count = len(directory)
+    represented = int(directory["attributed_records"].sum())
+    if represented != identified:
+        st.warning(
+            "Group counts do not reconcile with the identified record count. "
+            "Review primary attribution relationship integrity."
+        )
+
+    a, b, c = st.columns(3)
+    a.metric("Distinct Recorded Attribution Labels", f"{label_count:,}")
+    b.metric("Records With Named Attribution", f"{identified:,}")
+    c.metric("Named Attribution Share", f"{identified / total:.2%}")
+
+    search_text = st.text_input(
+        "Search group names",
+        placeholder="Enter part of a group name, or leave empty for all",
+        key="attribution_directory_search",
+    ).strip()
+
+    matches = directory.loc[
+        directory["group_name"].str.contains(
+            search_text, case=False, regex=False, na=False
+        )
+    ] if search_text else directory
+
+    st.caption(
+        f"Showing {len(matches):,} of {label_count:,} distinct labels. "
+        "The directory is initially ordered alphabetically. "
+        f"Shares use {identified:,} named records and {total:,} total records "
+        "in the analytical scope, not the directory text search."
+    )
+
+    if matches.empty:
+        st.info("No group names match the directory search.")
+    else:
+        display = matches.rename(columns={
+            "group_name": "Recorded Group Name",
+            "attributed_records": "Attributed Records",
+            "share_named_pct": "Share of Named Records (%)",
+            "share_all_pct": "Share of All Records (%)",
+        })
+        st.dataframe(
+            display,
+            hide_index=True,
+            width="stretch",
+            height=460,
+            column_config={
+                "Attributed Records": st.column_config.NumberColumn(format="%d"),
+                "Share of Named Records (%)": st.column_config.NumberColumn(format="%.2f%%"),
+                "Share of All Records (%)": st.column_config.NumberColumn(format="%.2f%%"),
+            },
+        )
+        st.download_button(
+            "Download Group Directory (CSV)",
+            data=display.to_csv(index=False),
+            file_name="gtd_named_group_directory.csv",
+            mime="text/csv",
+            key="attribution_directory_export",
+        )
+
+    section_header("Attribution Diversity and Coverage")
+    median_count = directory["attributed_records"].median()
+    single_count = int(directory["attributed_records"].eq(1).sum())
+    missing = total - identified
+    left, middle, right = st.columns(3)
+    left.metric("Median Records per Label", f"{median_count:,.1f}")
+    middle.metric("Labels with One Record", f"{single_count:,}")
+    right.metric("Unknown Attribution Share", f"{missing / total:.2%}")
+    st.markdown(
+        f"- **Attribution diversity:** {single_count / label_count:.2%} of "
+        "recorded labels are associated with only one record in this scope. "
+        "The median describes a typical label's representation in the dataset.\n"
+        f"- **Coverage limitation:** {missing:,} records ({missing / total:.2%}) "
+        "have no named attribution and are excluded from the named-record shares."
+    )
+    st.caption(
+        "Primary GTD attribution labels may include organizations, informal groups "
+        "or other source labels. They do not measure the number of individual "
+        "attackers, independently establish responsibility, or measure current activity."
+    )
+
+    # Preserve the existing single-label lookup functionality.
+    names = matches["group_name"].tolist()
+    key = "attribution_reference_name"
+    if st.session_state.get(key) not in names:
+        st.session_state[key] = None
+    selected = st.selectbox(
+        "Inspect a recorded attribution label (optional)",
+        names,
+        index=None,
+        placeholder="Select a group name",
+        key=key,
+        disabled=not names,
+    )
+    if selected is not None:
+        row = directory.loc[directory["group_name"].eq(selected)].iloc[0]
+        a, b, c = st.columns(3)
+        a.metric("Attributed Records", f"{int(row['attributed_records']):,}")
+        b.metric("Share of Named Records", f"{row['share_named_pct']:.2f}%")
+        c.metric("Share of All Records", f"{row['share_all_pct']:.2f}%")
 
 
 def render_attribution(filters):
@@ -99,6 +251,10 @@ def render_attribution(filters):
     # ==========================================
 
     with overview_tab:
+
+        render_named_group_reference(filters, total, identified)
+
+        st.divider()
 
         section_header(
             "Attribution Distribution",
@@ -185,6 +341,7 @@ def render_attribution(filters):
             mime="text/csv",
             key="attribution_export_summary",
         )
+
 
     # ==========================================
     # HISTORICAL ATTRIBUTION TRENDS

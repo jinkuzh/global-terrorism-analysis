@@ -17,6 +17,7 @@ from .queries import (
     get_yearly_trends,
     get_monthly_trends,
     get_regional_trends,
+    get_country_summary,
 )
 
 from .styles import (
@@ -94,6 +95,145 @@ def monthly_series(data, year):
     )
 
     return result
+
+
+# ==========================================
+# DYNAMIC ANNUAL FINDINGS
+# ==========================================
+
+def annual_changes(annual):
+    """Calculate count changes between consecutive covered years."""
+
+    result = annual[["year", "incidents", "year_over_year_pct"]].copy()
+    result = result.sort_values("year").reset_index(drop=True)
+    result["previous"] = result["incidents"].shift()
+    result["change"] = result["incidents"] - result["previous"]
+
+    consecutive = result["year"].diff().eq(1)
+    return result.loc[consecutive].dropna(subset=["change"])
+
+
+def country_changes(filters, before, after):
+    """Reconcile country-level count changes with the net annual change."""
+
+    def counts(year, column):
+        data = get_country_summary(**{
+            **filters, "start_year": year, "end_year": year,
+        })
+        return data[["country", "incidents"]].rename(
+            columns={"incidents": column}
+        )
+
+    data = counts(before, "previous").merge(
+        counts(after, "current"), on="country", how="outer"
+    )
+    data[["previous", "current"]] = (
+        data[["previous", "current"]].fillna(0).astype(int)
+    )
+    data["change"] = data["current"] - data["previous"]
+    return data
+
+
+def render_annual_findings(annual, filters):
+    """Explain aggregate historical changes within the current scope."""
+
+    section_header(
+        "Dynamic Key Findings",
+        "Compare consecutive covered years and explore geographical contributions."
+    )
+
+    changes = annual_changes(annual)
+    if changes.empty:
+        st.info("Select at least two consecutive covered years to compare changes.")
+        return
+
+    increases = changes.loc[changes["change"] > 0]
+    decreases = changes.loc[changes["change"] < 0]
+    choices = {}
+
+    left, right = st.columns(2)
+    for column, title, subset, ascending in (
+        (left, "Largest Annual Increase", increases, False),
+        (right, "Largest Annual Decrease", decreases, True),
+    ):
+        with column:
+            if subset.empty:
+                st.metric(title, "N/A")
+                st.caption("No change in this direction within the selected scope.")
+                continue
+
+            row = subset.sort_values(
+                ["change", "year"], ascending=[ascending, True]
+            ).iloc[0]
+            year = int(row["year"])
+            change = int(row["change"])
+            st.metric(title, f"{change:+,} records")
+            pct = row["year_over_year_pct"]
+            suffix = (f" ({pct:+.1f}%)" if pd.notna(pct)
+                      else " (percentage undefined: previous count was zero)")
+            st.caption(f"{year - 1} to {year}{suffix}.")
+            choices[title] = row
+
+    st.caption(
+        "Largest changes are measured by absolute record-count differences, "
+        "not percentage change. Ties use the earliest comparison. "
+        "No comparison bridges the missing source year 1993."
+    )
+
+    if filters.get("country") or not choices:
+        return
+
+    if not st.toggle(
+        "Show country contributions", key="temporal_country_contributions"
+    ):
+        return
+
+    choice = st.selectbox(
+        "Annual Change to Explore", list(choices),
+        key="temporal_contribution_choice",
+    )
+    row = choices[choice]
+    after = int(row["year"])
+    before = after - 1
+    net = int(row["change"])
+    data = country_changes(filters, before, after)
+
+    if int(data["change"].sum()) != net:
+        st.warning("Country changes do not reconcile with the annual total.")
+        return
+
+    positive = int(data.loc[data["change"] > 0, "change"].sum())
+    negative = int(data.loc[data["change"] < 0, "change"].sum())
+    a, b, c = st.columns(3)
+    a.metric("Combined Increases", f"{positive:+,}")
+    b.metric("Combined Decreases", f"{negative:+,}")
+    c.metric("Net Annual Change", f"{net:+,}")
+
+    # Show the largest same-direction contributors, with all changes downloadable.
+    contributors = data.loc[data["change"] * net > 0].sort_values(
+        ["change", "country"], ascending=[net < 0, True]
+    ).head(5)
+    columns = {
+        "country": "Country / Territory",
+        "previous": str(before),
+        "current": str(after),
+        "change": "Net Change",
+    }
+    st.dataframe(
+        contributors.rename(columns=columns),
+        hide_index=True, width="stretch",
+    )
+    st.caption(
+        "Up to five countries with the largest changes in the same direction "
+        "as the net annual change are shown. Changes elsewhere may offset these "
+        "contributions. This describes historical recorded counts, not causes."
+    )
+    st.download_button(
+        "Download Country Contributions",
+        data=data.sort_values("country").rename(columns=columns).to_csv(index=False),
+        file_name=f"gtd_temporal_country_changes_{before}_{after}.csv",
+        mime="text/csv", key="temporal_export_contributions",
+    )
 
 
 # ==========================================
@@ -245,6 +385,8 @@ def render_temporal(filters):
                 "1993: Source records are unavailable. "
                 "The chart intentionally leaves a gap."
             )
+
+        render_annual_findings(annual, filters)
 
         st.download_button(
             "Download Annual Comparison",

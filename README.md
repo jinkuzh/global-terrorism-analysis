@@ -2,6 +2,22 @@
 
 Group project analyzing the Global Terrorism Database (1970–2017): data profiling, cleansing, a Neo4j graph database, and a BI dashboard.
 
+## Dashboard overview
+
+GTD Analytics is a Streamlit and Plotly dashboard backed by Neo4j. The project retains 181,691 historical records and prepares 32 cleansed columns (28 selected source fields and four derived fields).
+
+| Page | Functionality |
+|---|---|
+| Executive Overview | Dataset metrics, historical trends, regional distribution, primary-category aggregates, data coverage and key findings |
+| Temporal Trends | Annual and monthly comparisons, year-over-year changes and country-level contributions |
+| Geographic Analysis | World map, country and regional comparisons |
+| Group Attribution | Attribution coverage, historical trends and alphabetical group reference with recorded counts and shares |
+| Casualty Analysis | Aggregate reported human impact and reporting coverage |
+| Data Governance | Completeness, graph inventory, lineage and validation information |
+| Incident Search | Historical reference search, optional selections, paginated results and current-page CSV export |
+
+The six analytical pages use the global year, region and country filters. Incident Search has independent filters. The original analytical pages support PDF summaries and PNG chart exports; CSV options vary by page. The original PDF reports do not include every newly added section.
+
 ## Project structure
 
 ```
@@ -10,16 +26,18 @@ data/clean/    Cleansed data (not committed to Git)
 docs/          Business terms, profiling report, findings
 notebooks/     Exploratory notebooks
 scripts/       Profiling, cleansing, and Neo4j load scripts
+dashboard/     Streamlit application and analytical modules
+tests/         Automated cleansing and Neo4j integration tests
 ```
 
 ## Setup
 
-Requires Python 3.10 or later.
+Requires Python 3.10 or later (subject to dependency compatibility), Git, and a running Neo4j instance. The dashboard was developed using Python 3.14.10 and Neo4j Desktop. Use a Python version supported by all dependencies.
 
 **1. Clone the repository**
 
 ```bash
-git clone https://github.com/<owner>/global-terrorism-analysis.git
+git clone https://github.com/jinkuzh/global-terrorism-analysis.git
 cd global-terrorism-analysis
 ```
 
@@ -36,13 +54,13 @@ Windows (PowerShell):
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 ```
 
 **3. Install dependencies**
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 **4. Download the dataset**
@@ -55,6 +73,33 @@ Option B: with a Kaggle API token in `~/.kaggle/kaggle.json` (never commit this 
 kaggle datasets download -d START-UMD/gtd -p data/raw --unzip
 ```
 
+**5. Install and configure Neo4j**
+
+Install Neo4j Desktop (or use an existing compatible Neo4j instance), create and start a local database, and set its password. Copy `.env.example` to `.env` in the project root.
+
+Windows (PowerShell):
+
+```powershell
+Copy-Item .env.example .env
+```
+
+macOS / Linux:
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env` with your own connection details:
+
+```dotenv
+NEO4J_URI=bolt://localhost:7687
+NEO4J_USER=neo4j
+NEO4J_PASSWORD=YOUR_LOCAL_PASSWORD
+NEO4J_DATABASE=neo4j
+```
+
+Use the actual name of your database (for example, `gtd` or `neo4j`). Keep `.env` private and never commit credentials.
+
 ## Run
 
 Run all commands from the project root.
@@ -63,10 +108,64 @@ Run all commands from the project root.
 python scripts/profile_gtd.py
 ```
 
-Output: `docs/profiling_report.md`
+Output: `docs/profiling_report.md`. Profiling is optional when reproducing the dashboard from the source dataset.
+
+**Clean and validate the dataset**
+
+```bash
+python scripts/clean_gtd.py
+```
+
+Outputs: `data/clean/gtd_cleaned.csv` and `docs/cleansing_report.md`.
+
+**Load the graph and verify counts**
+
+Use a fresh project database for the initial load. If an existing database already contains the current GTD graph, skip loading and use verification only.
+
+```bash
+python scripts/load_neo4j.py --verify
+```
+
+Verification without loading:
+
+```bash
+python scripts/load_neo4j.py --verify-only
+```
+
+**Run the automated tests**
+
+```bash
+python -m pytest tests/ -v -rs
+```
+
+The integration tests require the configured Neo4j database to be running and loaded with the matching cleansed dataset. Review the actual results; these tests do not replace dashboard user acceptance testing.
+
+**Launch the dashboard**
+
+```bash
+python -m streamlit run dashboard/app.py --server.address 127.0.0.1
+```
+
+Open the local URL displayed by Streamlit (normally http://127.0.0.1:8501). Keep Neo4j running while using the dashboard.
+
+## Documentation
+
+- [Dashboard installation and user guide](docs/dashboard_user_guide.md)
+- [Graph database design](docs/database_design.md)
+- [Data profiling report](docs/profiling_report.md)
+- [Cleansing and validation report](docs/cleansing_report.md)
+
+## Known limitations
+
+- The dataset covers 1970–2017, with no source coverage in 1993. Missing coverage is not treated as zero incidents.
+- Recorded attribution and primary classifications are source data, not independently confirmed responsibility or complete descriptions.
+- Missing casualty information is not treated as zero. Known-value averages use available measurements.
+- Original incident narratives are not included in the loaded graph.
+- Historical geographical labels may differ from modern boundaries. The world map may require internet access; tabular and chart alternatives remain available.
+- Incident Search returns 25 records per page. The existing analytical PDF reports are summaries rather than full dashboard reproductions.
 
 ## Team workflow
 
 - Create a branch for each task: `git checkout -b <task-name>`
 - Open a Pull Request to merge into `main`
-- Do not commit data files, `.venv/`, or `kaggle.json`
+- Do not commit data files, `.venv/`, `.env`, or `kaggle.json`
